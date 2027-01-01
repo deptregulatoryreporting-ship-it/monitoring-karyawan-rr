@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Pengajuan Datang Telat dan Lembur</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@media print{header,nav,.tabs,#nav,.btn,label,select,input,.row2,.no-print{display:none!important}body{background:#fff}.scroll{overflow:visible!important}table{font-size:11px}}
+  :root { --bg:#f4f5f7; --card:#fff; --line:#dcdfe4; --txt:#1c1e21; --mut:#5f6670; --pri:#1f3a5f; --ok:#1b7a3e; --bad:#b42318; --warn:#8a5a00; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--txt); font-size:15px; }
+  header { background:var(--pri); color:#fff; padding:12px 16px; }
+  header b { font-size:16px; }
+  header div { font-size:12px; opacity:.85; margin-top:2px; }
+  nav { display:flex; gap:4px; padding:8px 12px 0; background:var(--card); border-bottom:1px solid var(--line); overflow-x:auto; }
+  nav button { border:0; background:none; padding:10px 12px; font-size:14px; color:var(--mut); border-bottom:2px solid transparent; cursor:pointer; white-space:nowrap; }
+  nav button.on { color:var(--pri); border-bottom-color:var(--pri); font-weight:600; }
+  main { max-width:760px; margin:0 auto; padding:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:12px; }
+  label { display:block; font-size:12px; color:var(--mut); margin:10px 0 4px; }
+  input, select, textarea { width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; background:#fff; }
+  textarea { min-height:70px; resize:vertical; }
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  button.btn { padding:10px 14px; border-radius:8px; border:1px solid var(--line); background:#fff; font:inherit; cursor:pointer; }
+  button.pri { background:var(--pri); color:#fff; border-color:var(--pri); }
+  button.ok { background:var(--ok); color:#fff; border-color:var(--ok); }
+  button.bad { background:#fff; color:var(--bad); border-color:var(--bad); }
+  button:disabled { opacity:.55; cursor:default; }
+  .full { width:100%; margin-top:14px; }
+  .msg { padding:10px 12px; border-radius:8px; margin-bottom:12px; font-size:14px; }
+  .msg.err { background:#fdecea; color:var(--bad); }
+  .msg.ok { background:#e8f5ec; color:var(--ok); }
+  .item { cursor:pointer; }
+  .item .top { display:flex; justify-content:space-between; gap:8px; align-items:center; }
+  .item .sub { color:var(--mut); font-size:13px; margin-top:4px; }
+  .badge { font-size:11px; padding:2px 8px; border-radius:10px; background:#e9edf3; color:var(--pri); white-space:nowrap; }
+  .badge.s-SELESAI { background:#e8f5ec; color:var(--ok); }
+  .badge.s-DITOLAK { background:#fdecea; color:var(--bad); }
+  .badge.s-MENUNGGU_APPROVAL_1, .badge.s-MENUNGGU_APPROVAL_2 { background:#fff4dd; color:var(--warn); }
+  .empty { text-align:center; color:var(--mut); padding:24px 0; }
+  .jd { display:flex; gap:8px; margin-bottom:6px; }
+  .kv { display:grid; grid-template-columns:120px 1fr; gap:4px 10px; font-size:14px; }
+  .kv span:nth-child(odd) { color:var(--mut); }
+  h3 { margin:14px 0 6px; font-size:14px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  .scroll { overflow-x:auto; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
+  .hist { font-size:13px; color:var(--mut); margin:3px 0; }
+  .muted { color:var(--mut); font-size:13px; }
+  a { color:var(--pri); }
+</style>
+</head>
+<body>
+<header><b>Pengajuan Datang Telat dan Lembur</b><div id="who">Memuat...</div></header>
+<nav id="nav"></nav>
+<main id="main"><div class="empty">Memuat...</div></main>
+
+<script>
+var API_URL = 'https://script.google.com/macros/s/AKfycbwZJhXpt-i8OnUX9Yk2E0NHBEgnahS8W-nSB8L__kumVLLf1z2ZRdA5o_Q2Hhj7c0f6/exec';
+var APP = { info: null, token: '', tab: 'ajukan', deepId: (new URLSearchParams(location.search).get('id') || '').replace(/[^A-Za-z0-9\-]/g, '').slice(0, 30) };
+var STATUS_LABEL = {
+  MENUNGGU_APPROVAL_1: 'Menunggu approval 1', MENUNGGU_PROGRESS: 'Menunggu update progress',
+  MENUNGGU_APPROVAL_2: 'Menunggu approval 2', SELESAI: 'Selesai', DITOLAK: 'Ditolak'
+};
+var JENIS_LABEL = { TELAT: 'Datang telat', LEMBUR: 'Lembur' };
+
+function h(tag, attrs, kids) {
+  var e = document.createElement(tag);
+  if (attrs) Object.keys(attrs).forEach(function (k) {
+    if (k === 'class') e.className = attrs[k];
+    else if (k === 'text') e.textContent = attrs[k];
+    else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), attrs[k]);
+    else e.setAttribute(k, attrs[k]);
+  });
+  (kids || []).forEach(function (c) {
+    if (c === null || c === undefined) return;
+    e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+  });
+  return e;
+}
+
+function call(fn) {
+  var args = Array.prototype.slice.call(arguments, 1);
+  return fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ t: APP.token, fn: fn, a: args })
+  }).then(function (res) { return res.json(); }).then(function (r) {
+    if (r && r.ok) return r.data;
+    var msg = (r && r.error) ? r.error : 'Terjadi kesalahan.';
+    if (msg.indexOf('SESI_HABIS') >= 0) {
+      APP.token = ''; try { localStorage.removeItem('tok'); } catch (e) {}
+      showLogin('Sesi berakhir, silakan masuk lagi.');
+      return new Promise(function () {});
+    }
+    throw new Error(msg);
+  }, function () { throw new Error('Tidak bisa terhubung ke server. Periksa koneksi internet.'); });
+}
+
+function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+function main() { return document.getElementById('main'); }
+
+function banner(kind, text) {
+  var old = document.getElementById('banner');
+  if (old) old.remove();
+  var b = h('div', { id: 'banner', class: 'msg ' + kind, text: text });
+  main().insertBefore(b, main().firstChild);
+  window.scrollTo(0, 0);
+}
+
+function badge(status) {
+  return h('span', { class: 'badge s-' + status, text: STATUS_LABEL[status] || status });
+}
+
+function fmtJam(p) {
+  return p.Jenis === 'LEMBUR' ? (p.Jam + ' - ' + p.JamSelesai) : ('est. ' + p.Jam);
+}
+
+function renderNav() {
+  var nav = document.getElementById('nav');
+  clear(nav);
+  var tabs = [['ajukan', 'Ajukan'], ['saya', 'Pengajuan saya'], ['approval', 'Persetujuan']];
+  if (APP.info.sheetUrl) tabs.push(['laporan', 'Laporan']);
+  tabs.push(['akun', 'Akun']);
+  tabs.forEach(function (t) {
+    nav.appendChild(h('button', {
+      class: APP.tab === t[0] ? 'on' : '', text: t[1],
+      onclick: function () { APP.tab = t[0]; show(); }
+    }));
+  });
+}
+
+function show() {
+  renderNav();
+  var m = main();
+  clear(m);
+  if (APP.tab === 'ajukan') return viewAjukan();
+  if (APP.tab === 'saya') return viewList('apiSaya', 'Belum ada pengajuan.');
+  if (APP.tab === 'approval') return viewList('apiPersetujuan', 'Tidak ada yang menunggu persetujuan Anda.');
+  if (APP.tab === 'laporan') return viewLaporan();
+  if (APP.tab === 'akun') return viewAkun();
+}
+
+/* ---------------- Ajukan ---------------- */
+function viewAjukan() {
+  var m = main();
+  var jenis = h('select', { id: 'f-jenis' }, [
+    h('option', { value: 'TELAT', text: 'Datang telat' }),
+    h('option', { value: 'LEMBUR', text: 'Lembur' })
+  ]);
+  var tgl = h('input', { id: 'f-tgl', type: 'date', value: APP.info.hariIni });
+  var lblJam = h('label', { for: 'f-jam', text: 'Estimasi datang ke kantor' });
+  var jam = h('input', { id: 'f-jam', type: 'time' });
+  var jamS = h('input', { id: 'f-jams', type: 'time' });
+  var boxS = h('div', { id: 'box-jams', style: 'display:none' }, [h('label', { for: 'f-jams', text: 'Jam selesai lembur' }), jamS]);
+  var alasan = h('textarea', { id: 'f-alasan', maxlength: '1000', placeholder: 'Contoh: lembur sampai dini hari untuk upload evidence' });
+  var jdBox = h('div', { id: 'jd-box' });
+  var file = h('input', { id: 'f-file', type: 'file', accept: 'image/jpeg,image/png,application/pdf' });
+  var btn = h('button', { class: 'btn pri full', text: 'Kirim pengajuan' });
+
+  function tambahJD() {
+    jdBox.appendChild(h('div', { class: 'jd' }, [
+      h('input', { type: 'text', maxlength: '300', placeholder: 'Uraian job desk', 'aria-label': 'Job desk' }),
+      h('button', { class: 'btn', type: 'button', text: 'Hapus', onclick: function (ev) {
+        if (jdBox.children.length > 1) ev.target.parentNode.remove();
+      } })
+    ]));
+  }
+  tambahJD();
+
+  jenis.addEventListener('change', function () {
+    var l = jenis.value === 'LEMBUR';
+    lblJam.textContent = l ? 'Jam mulai lembur' : 'Estimasi datang ke kantor';
+    boxS.style.display = l ? 'block' : 'none';
+  });
+
+  btn.addEventListener('click', function () {
+    var payload = {
+      jenis: jenis.value, tgl: tgl.value, jam: jam.value, jamSelesai: jamS.value,
+      alasan: alasan.value,
+      jobdesk: Array.prototype.map.call(jdBox.querySelectorAll('input'), function (i) { return i.value; })
+    };
+    var f = file.files[0];
+    var maxB = APP.info.maksMB * 1024 * 1024;
+    if (!payload.tgl || !payload.jam) return banner('err', 'Tanggal dan jam wajib diisi.');
+    if (payload.jenis === 'LEMBUR' && !payload.jamSelesai) return banner('err', 'Jam selesai lembur wajib diisi.');
+    if (!payload.alasan.trim()) return banner('err', 'Alasan wajib diisi.');
+    if (!payload.jobdesk.some(function (x) { return x.trim(); })) return banner('err', 'Isi minimal satu job desk.');
+    if (APP.info.lampiranWajib && !f) return banner('err', 'Lampiran wajib diunggah.');
+    if (f && f.size > maxB) return banner('err', 'Ukuran lampiran maksimal ' + APP.info.maksMB + ' MB.');
+
+    btn.disabled = true; btn.textContent = 'Mengirim...';
+    var kirim = function (lamp) {
+      payload.lampiran = lamp;
+      call('apiBuat', payload).then(function (r) {
+        APP.tab = 'saya'; show();
+        banner('ok', 'Pengajuan terkirim. Nomor: ' + r.id + '. Atasan sudah diberi tahu lewat email.');
+      }).catch(function (e) {
+        btn.disabled = false; btn.textContent = 'Kirim pengajuan';
+        banner('err', e.message);
+      });
+    };
+    if (!f) return kirim(null);
+    var rd = new FileReader();
+    rd.onload = function () {
+      var s = String(rd.result);
+      kirim({ nama: f.name, mime: f.type, base64: s.slice(s.indexOf(',') + 1) });
+    };
+    rd.onerror = function () { btn.disabled = false; btn.textContent = 'Kirim pengajuan'; banner('err', 'Gagal membaca file.'); };
+    rd.readAsDataURL(f);
+  });
+
+  m.appendChild(h('div', { class: 'card' }, [
+    h('div', { class: 'muted', text: 'Pemohon: ' + APP.info.me.nama + ' (' + APP.info.me.email + ')' }),
+    h('label', { for: 'f-jenis', text: 'Jenis pengajuan' }), jenis,
+    h('div', { class: 'row2' }, [
+      h('div', {}, [h('label', { for: 'f-tgl', text: 'Tanggal kejadian' }), tgl]),
+      h('div', {}, [lblJam, jam])
+    ]),
+    boxS,
+    h('label', { for: 'f-alasan', text: 'Alasan' }), alasan,
+    h('label', { text: 'Job desk' }), jdBox,
+    h('button', { class: 'btn', type: 'button', text: '+ Tambah job desk', onclick: tambahJD }),
+    h('label', { for: 'f-file', text: 'Lampiran' + (APP.info.lampiranWajib ? ' (wajib)' : '') + ' - JPG, PNG, atau PDF, maks ' + APP.info.maksMB + ' MB' }),
+    file, btn
+  ]));
+}
+
+/* ---------------- Daftar ---------------- */
+function viewList(fn, kosong) {
+  var m = main();
+  m.appendChild(h('div', { class: 'empty', text: 'Memuat...' }));
+  call(fn).then(function (rows) {
+    clear(m);
+    if (!rows.length) return m.appendChild(h('div', { class: 'empty', text: kosong }));
+    rows.forEach(function (p) {
+      m.appendChild(h('div', { class: 'card item', onclick: function () { bukaDetail(p.ID); } }, [
+        h('div', { class: 'top' }, [h('b', { text: p.ID + ' - ' + (JENIS_LABEL[p.Jenis] || p.Jenis) }), badge(p.Status)]),
+        h('div', { class: 'sub', text: p.Nama + ' | ' + p.TglKejadian + ' | ' + fmtJam(p) })
+      ]));
+    });
+  }).catch(function (e) { clear(m); banner('err', e.message); });
+}
+
+/* ---------------- Detail ---------------- */
+function bukaDetail(id) {
+  var m = main();
+  clear(m);
+  m.appendChild(h('div', { class: 'empty', text: 'Memuat...' }));
+  call('apiDetail', id).then(function (d) {
+    clear(m);
+    var p = d.p;
+    m.appendChild(h('button', { class: 'btn', text: 'Kembali', onclick: function () { show(); } }));
+    var kv = h('div', { class: 'kv' });
+    [
+      ['Nomor', p.ID], ['Jenis', JENIS_LABEL[p.Jenis] || p.Jenis], ['Pemohon', p.Nama],
+      ['Tanggal', p.TglKejadian], [p.Jenis === 'LEMBUR' ? 'Jam lembur' : 'Estimasi datang', fmtJam(p).replace('est. ', '')],
+      ['Alasan', p.Alasan], ['Realisasi', p.Realisasi || '-'], ['Catatan progress', p.CatProgress || '-']
+    ].forEach(function (r) { kv.appendChild(h('span', { text: r[0] })); kv.appendChild(h('span', { text: r[1] })); });
+    var card = h('div', { class: 'card' }, [h('div', { class: 'top' }, [badge(p.Status)]), kv]);
+    if (p.adaLampiran) {
+      var lb = h('button', { class: 'btn', text: 'Lihat lampiran' });
+      lb.addEventListener('click', function () {
+        lb.disabled = true; lb.textContent = 'Memuat...';
+        call('apiLampiran', p.ID).then(function (f) {
+          var bin = atob(f.base64), arr = new Uint8Array(bin.length);
+          for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          var url = URL.createObjectURL(new Blob([arr], { type: f.mime }));
+          window.open(url, '_blank');
+          lb.disabled = false; lb.textContent = 'Lihat lampiran';
+        }).catch(function (e) { lb.disabled = false; lb.textContent = 'Lihat lampiran'; banner('err', e.message); });
+      });
+      card.appendChild(h('p', {}, [lb]));
+    }
+    card.appendChild(h('h3', { text: 'Job desk' }));
+    d.jobdesk.forEach(function (j) {
+      card.appendChild(h('div', { class: 'hist', text: j.No + '. ' + j.Uraian + (j.Progres ? '  ->  ' + j.Progres : '') }));
+    });
+    card.appendChild(h('h3', { text: 'Riwayat' }));
+    d.riwayat.forEach(function (r) {
+      card.appendChild(h('div', { class: 'hist', text: r.Waktu + ' | ' + r.Oleh + ' | ' + r.Aksi + (r.Catatan ? ' | ' + r.Catatan : '') }));
+    });
+    m.appendChild(card);
+
+    if (d.bolehKeputusan) {
+      var cat = h('textarea', { placeholder: 'Catatan (wajib kalau menolak atau mengembalikan)' });
+      var a2 = p.Status === 'MENUNGGU_APPROVAL_2';
+      var b1 = h('button', { class: 'btn ok', text: 'Setujui' });
+      var b2 = h('button', { class: 'btn bad', text: a2 ? 'Kembalikan' : 'Tolak' });
+      var kirim = function (ya) {
+        b1.disabled = b2.disabled = true;
+        call('apiKeputusan', id, ya, cat.value).then(function () {
+          show(); banner('ok', 'Keputusan tersimpan.');
+        }).catch(function (e) { b1.disabled = b2.disabled = false; banner('err', e.message); });
+      };
+      b1.addEventListener('click', function () { kirim(true); });
+      b2.addEventListener('click', function () { kirim(false); });
+      m.appendChild(h('div', { class: 'card' }, [h('b', { text: 'Keputusan Anda' }), h('label', { text: 'Catatan' }), cat,
+        h('div', { class: 'row2', style: 'margin-top:12px' }, [b1, b2])]));
+    }
+
+    if (d.bolehProgress) {
+      var real = h('input', { type: 'time' });
+      var cp = h('textarea', { placeholder: 'Ringkasan hasil kerja' });
+      var box = h('div');
+      d.jobdesk.forEach(function (j) {
+        box.appendChild(h('label', { text: j.No + '. ' + j.Uraian }));
+        box.appendChild(h('input', { type: 'text', 'data-no': j.No, maxlength: '300', value: j.Progres || '', placeholder: 'Progres / hasil' }));
+      });
+      var bk = h('button', { class: 'btn pri full', text: 'Kirim update progress' });
+      bk.addEventListener('click', function () {
+        if (!real.value) return banner('err', 'Isi jam realisasi.');
+        bk.disabled = true;
+        var progres = Array.prototype.map.call(box.querySelectorAll('input'), function (i) {
+          return { no: i.getAttribute('data-no'), progres: i.value };
+        });
+        call('apiProgress', id, { realisasi: real.value, catatan: cp.value, progres: progres }).then(function () {
+          show(); banner('ok', 'Progress terkirim untuk approval kedua.');
+        }).catch(function (e) { bk.disabled = false; banner('err', e.message); });
+      });
+      m.appendChild(h('div', { class: 'card' }, [h('b', { text: 'Update progress' }),
+        h('label', { text: p.Jenis === 'LEMBUR' ? 'Jam selesai aktual' : 'Jam datang aktual' }), real,
+        box, h('label', { text: 'Catatan' }), cp, bk]));
+    }
+  }).catch(function (e) { clear(m); banner('err', e.message); });
+}
+
+/* ---------------- Laporan ---------------- */
+function viewLaporan() {
+  var m = main();
+  var d1 = h('input', { type: 'date' }), d2 = h('input', { type: 'date' });
+  var jn = h('select', {}, [h('option', { value: '', text: 'Semua jenis' }), h('option', { value: 'TELAT', text: 'Datang telat' }), h('option', { value: 'LEMBUR', text: 'Lembur' })]);
+  var st = h('select', {}, [h('option', { value: '', text: 'Semua status' })].concat(Object.keys(STATUS_LABEL).map(function (k) {
+    return h('option', { value: k, text: STATUS_LABEL[k] });
+  })));
+  var out = h('div');
+  var go = h('button', { class: 'btn pri full', text: 'Tampilkan' });
+  go.addEventListener('click', function () {
+    clear(out); out.appendChild(h('div', { class: 'empty', text: 'Memuat...' }));
+    call('apiLaporan', { dari: d1.value, sampai: d2.value, jenis: jn.value, status: st.value }).then(function (r) {
+      clear(out);
+      var chips = h('div', { class: 'chips' }, [h('span', { class: 'badge', text: 'Total: ' + r.total })]);
+      Object.keys(r.perJenis).forEach(function (k) { chips.appendChild(h('span', { class: 'badge', text: (JENIS_LABEL[k] || k) + ': ' + r.perJenis[k] })); });
+      Object.keys(r.perStatus).forEach(function (k) { chips.appendChild(h('span', { class: 'badge s-' + k, text: (STATUS_LABEL[k] || k) + ': ' + r.perStatus[k] })); });
+      out.appendChild(chips);
+      if (r.top.length) {
+        out.appendChild(h('h3', { text: 'Paling sering mengajukan' }));
+        out.appendChild(h('div', { class: 'muted', text: r.top.map(function (t) { return t.nama + ' (' + t.jumlah + ')'; }).join(', ') }));
+      }
+      var tb = h('table');
+      tb.appendChild(h('tr', {}, ['ID', 'Tanggal', 'Jenis', 'Jam', 'Realisasi', 'Nama', 'Status', 'Alasan'].map(function (x) { return h('th', { text: x }); })));
+      r.rows.forEach(function (p) {
+        tb.appendChild(h('tr', {}, [p.ID, p.TglKejadian, JENIS_LABEL[p.Jenis] || p.Jenis,
+          p.Jenis === 'LEMBUR' ? p.Jam + '-' + p.JamSelesai : p.Jam, p.Realisasi || '-', p.Nama,
+          STATUS_LABEL[p.Status] || p.Status, p.Alasan].map(function (x) { return h('td', { text: x }); })));
+      });
+      var pr = h('button', { class: 'btn full no-print', text: 'Cetak laporan' });
+      pr.addEventListener('click', function () { window.print(); });
+      var xl = h('button', { class: 'btn full no-print', text: 'Unduh Excel' });
+      xl.addEventListener('click', function () {
+        var cols = ['ID', 'Tanggal', 'Jenis', 'Jam', 'Realisasi', 'Nama', 'Status', 'Alasan'];
+        var q = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+        var lines = [cols.map(q).join(';')];
+        r.rows.forEach(function (p) {
+          lines.push([p.ID, p.TglKejadian, JENIS_LABEL[p.Jenis] || p.Jenis,
+            p.Jenis === 'LEMBUR' ? p.Jam + '-' + p.JamSelesai : p.Jam, p.Realisasi || '', p.Nama,
+            STATUS_LABEL[p.Status] || p.Status, p.Alasan].map(q).join(';'));
+        });
+        var blob = new Blob(['\ufeffsep=;\n' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = 'laporan-pengajuan.csv';
+        document.body.appendChild(a); a.click(); a.remove();
+      });
+      out.appendChild(h('div', { class: 'row2' }, [pr, xl]));
+      out.appendChild(h('div', { class: 'scroll' }, [tb]));
+      if (r.total > r.rows.length) out.appendChild(h('div', { class: 'muted', text: 'Menampilkan 500 data pertama. Data lengkap ada di Google Sheets.' }));
+    }).catch(function (e) { clear(out); banner('err', e.message); });
+  });
+  m.appendChild(h('div', { class: 'card' }, [
+    h('div', { class: 'row2' }, [h('div', {}, [h('label', { text: 'Dari tanggal' }), d1]), h('div', {}, [h('label', { text: 'Sampai tanggal' }), d2])]),
+    h('div', { class: 'row2' }, [h('div', {}, [h('label', { text: 'Jenis' }), jn]), h('div', {}, [h('label', { text: 'Status' }), st])]),
+    go,
+    h('p', { class: 'muted' }, [h('a', { href: APP.info.sheetUrl, target: '_blank', rel: 'noopener', text: 'Buka data lengkap di Google Sheets' })])
+  ]));
+  m.appendChild(out);
+}
+
+/* ---------------- Akun, login ---------------- */
+function viewAkun() {
+  var m = main();
+  var lama = h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'current-password' });
+  var baru = h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'new-password' });
+  var simpan = h('button', { class: 'btn pri full', text: 'Simpan PIN baru' });
+  simpan.addEventListener('click', function () {
+    simpan.disabled = true;
+    call('apiGantiPin', lama.value, baru.value).then(function () {
+      lama.value = ''; baru.value = ''; simpan.disabled = false; banner('ok', 'PIN berhasil diganti.');
+    }).catch(function (e) { simpan.disabled = false; banner('err', e.message); });
+  });
+  var keluar = h('button', { class: 'btn full', text: 'Keluar' });
+  keluar.addEventListener('click', function () {
+    call('apiLogout').then(function () {}).catch(function () {});
+    APP.token = ''; try { localStorage.removeItem('tok'); } catch (e) {}
+    document.getElementById('nav').innerHTML = '';
+    document.getElementById('who').textContent = '';
+    showLogin('');
+  });
+  m.appendChild(h('div', { class: 'card' }, [
+    h('div', { text: APP.info.me.nama + ' | ' + APP.info.me.email }),
+    h('h3', { text: 'Ganti PIN' }),
+    h('label', { text: 'PIN lama' }), lama,
+    h('label', { text: 'PIN baru (4 sampai 12 angka)' }), baru,
+    simpan, keluar
+  ]));
+}
+
+function showLogin(pesan) {
+  document.getElementById('nav').innerHTML = '';
+  var m = main(); clear(m);
+  var em = h('input', { type: 'email', autocomplete: 'username', inputmode: 'email', placeholder: 'nama@email.com' });
+  var pin = h('input', { type: 'password', autocomplete: 'current-password', inputmode: 'numeric' });
+  var btn = h('button', { class: 'btn pri full', text: 'Masuk' });
+  var masuk = function () {
+    btn.disabled = true;
+    call('apiLogin', em.value, pin.value).then(function (r) {
+      APP.token = r.token;
+      try { localStorage.setItem('tok', r.token); } catch (e) {}
+      mulai();
+    }).catch(function (e) { btn.disabled = false; banner('err', e.message); });
+  };
+  btn.addEventListener('click', masuk);
+  pin.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') masuk(); });
+  m.appendChild(h('div', { class: 'card' }, [
+    h('h3', { text: 'Masuk' }),
+    h('p', { class: 'muted', text: 'Gunakan email kerja dan PIN dari Admin RR.' }),
+    h('label', { text: 'Email' }), em, h('label', { text: 'PIN' }), pin, btn
+  ]));
+  if (pesan) banner('err', pesan);
+  document.getElementById('who').textContent = '';
+}
+
+function mulai() {
+  call('apiInit').then(function (info) {
+    APP.info = info;
+    document.getElementById('who').textContent = info.me.nama + ' | ' + info.me.email;
+    if (APP.deepId) { renderNav(); bukaDetail(APP.deepId); } else { show(); }
+  }).catch(function (e) {
+    var m = main(); clear(m);
+    m.appendChild(h('div', { class: 'msg err', text: e.message }));
+  });
+}
+
+/* ---------------- Mulai ---------------- */
+try { APP.token = localStorage.getItem('tok') || ''; } catch (e) { APP.token = ''; }
+if (APP.token) mulai(); else showLogin('');
+</script>
+</body>
+</html>
