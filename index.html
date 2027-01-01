@@ -406,13 +406,8 @@ function viewAkun() {
     document.getElementById('who').textContent = '';
     showLogin('');
   });
-  m.appendChild(h('div', { class: 'card' }, [
-    h('div', { text: APP.info.me.nama + ' | ' + APP.info.me.email }),
-    h('h3', { text: 'Ganti PIN' }),
-    h('label', { text: 'PIN lama' }), lama,
-    h('label', { text: 'PIN baru (4 sampai 12 angka)' }), baru,
-    simpan, keluar
-  ]));
+  var kids = [h('div', { text: APP.info.me.nama + ' | ' + APP.info.me.email }), keluar];
+  m.appendChild(h('div', { class: 'card' }, kids));
 }
 
 function showLogin(pesan) {
@@ -433,8 +428,8 @@ function showLogin(pesan) {
   pin.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') masuk(); });
   m.appendChild(h('div', { class: 'card' }, [
     h('h3', { text: 'Masuk' }),
-    h('p', { class: 'muted', text: 'Gunakan email kerja dan PIN dari Admin RR.' }),
-    h('label', { text: 'Email' }), em, h('label', { text: 'PIN' }), pin, btn
+    h('p', { class: 'muted', text: 'Masukkan email kerja yang terdaftar. Atasan dan Admin RR juga mengisi PIN.' }),
+    h('label', { text: 'Email' }), em, h('label', { text: 'PIN (khusus atasan dan Admin RR)' }), pin, btn
   ]));
   if (pesan) banner('err', pesan);
   document.getElementById('who').textContent = '';
