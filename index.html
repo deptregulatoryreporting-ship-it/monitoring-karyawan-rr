@@ -5,7 +5,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-@media print{header,nav,.tabs,#nav,.btn,label,select,input,.row2,.no-print{display:none!important}body{background:#fff}.scroll{overflow:visible!important}table{font-size:11px}}
+@page{size:A4 landscape;margin:12mm}
+.print-only{display:none}
+@media print{header,nav,.tabs,#nav,.btn,label,select,input,.row2,.no-print{display:none!important}.print-only{display:block!important;margin-bottom:10px}.print-only h2{margin:0 0 4px}body{background:#fff}main{max-width:none}.scroll{overflow:visible!important}table{font-size:11px}th,td{border:1px solid #999!important}}
   :root { --bg:#f4f5f7; --card:#fff; --line:#dcdfe4; --txt:#1c1e21; --mut:#5f6670; --pri:#1f3a5f; --ok:#1b7a3e; --bad:#b42318; --warn:#8a5a00; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--txt); font-size:15px; }
@@ -64,7 +66,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbwZJhXpt-i8OnUX9Yk2E0NHBE
 var APP = { info: null, token: '', tab: 'ajukan', deepId: (new URLSearchParams(location.search).get('id') || '').replace(/[^A-Za-z0-9\-]/g, '').slice(0, 30) };
 var STATUS_LABEL = {
   MENUNGGU_APPROVAL_1: 'Menunggu approval 1', MENUNGGU_PROGRESS: 'Menunggu update progress',
-  MENUNGGU_APPROVAL_2: 'Menunggu approval 2', SELESAI: 'Selesai', DITOLAK: 'Ditolak'
+  MENUNGGU_APPROVAL_2: 'Menunggu approval 2', SELESAI: 'Selesai', DITOLAK: 'Ditolak', TERSIMPAN: 'Tersimpan'
 };
 var JENIS_LABEL = { TELAT: 'Datang terlambat', LEMBUR: 'Lembur' };
 var DJENIS_LABEL = { DINAS: 'Dinas', TAMU: 'Tamu' };
@@ -126,7 +128,7 @@ function renderNav() {
   var nav = document.getElementById('nav');
   clear(nav);
   var tabs = [['ajukan', 'Ajukan'], ['saya', 'Pengajuan saya'], ['dinas', 'Dinas & Tamu'], ['approval', 'Persetujuan']];
-  if (APP.info.sheetUrl) tabs.push(['laporan', 'Laporan']);
+  if (APP.info.perluPin || APP.info.sheetUrl) tabs.push(['laporan', 'Laporan']);
   tabs.push(['akun', 'Akun']);
   tabs.forEach(function (t) {
     nav.appendChild(h('button', {
@@ -522,62 +524,140 @@ function bukaDetail(id) {
 }
 
 /* ---------------- Laporan ---------------- */
+var BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+function blnLabel(b) { return BULAN[Number(b.slice(5, 7)) - 1] + ' ' + b.slice(0, 4); }
+var LAP_JENIS = { TELAT: 'Datang terlambat', LEMBUR: 'Lembur', DINAS: 'Dinas', TAMU: 'Tamu' };
+
+/* ---- pembuat file .xlsx sederhana (tanpa pustaka luar) ---- */
+function crc32(bytes) {
+  var t = crc32.t;
+  if (!t) {
+    t = crc32.t = [];
+    for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c >>> 0; }
+  }
+  var crc = 0xFFFFFFFF;
+  for (var i = 0; i < bytes.length; i++) crc = t[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+function utf8(s) { return new TextEncoder().encode(s); }
+function zipSimpan(files) {
+  var parts = [], central = [], offset = 0;
+  function u16(v) { return [v & 255, (v >>> 8) & 255]; }
+  function u32(v) { return [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255]; }
+  files.forEach(function (f) {
+    var name = utf8(f.name), data = utf8(f.data), crc = crc32(data);
+    var head = [].concat(u32(0x04034b50), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0));
+    parts.push(new Uint8Array(head), name, data);
+    central.push({ name: name, crc: crc, size: data.length, off: offset });
+    offset += head.length + name.length + data.length;
+  });
+  var cdStart = offset, cdSize = 0;
+  central.forEach(function (c) {
+    var rec = [].concat(u32(0x02014b50), u16(20), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(c.crc), u32(c.size), u32(c.size),
+      u16(c.name.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(c.off));
+    parts.push(new Uint8Array(rec), c.name);
+    cdSize += rec.length + c.name.length;
+  });
+  parts.push(new Uint8Array([].concat(u32(0x06054b50), u16(0), u16(0), u16(central.length), u16(central.length), u32(cdSize), u32(cdStart), u16(0))));
+  var total = 0; parts.forEach(function (p) { total += p.length; });
+  var out = new Uint8Array(total), pos = 0;
+  parts.forEach(function (p) { out.set(p, pos); pos += p.length; });
+  return out;
+}
+function xmlEsc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ''); }
+function kolomXlsx(i) { var s = ''; i++; while (i > 0) { var r = (i - 1) % 26; s = String.fromCharCode(65 + r) + s; i = Math.floor((i - 1) / 26); } return s; }
+// rows2d: array of arrays (teks). boldRows: indeks baris yang ditebalkan. lebar: lebar kolom.
+function buatXlsx(namaSheet, rows2d, boldRows, lebar) {
+  var sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<cols>' + lebar.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols><sheetData>';
+  rows2d.forEach(function (r, ri) {
+    sheet += '<row r="' + (ri + 1) + '">';
+    r.forEach(function (v, ci) {
+      if (v === '' || v == null) return;
+      sheet += '<c r="' + kolomXlsx(ci) + (ri + 1) + '" t="inlineStr"' + (boldRows.indexOf(ri) >= 0 ? ' s="1"' : '') + '><is><t xml:space="preserve">' + xmlEsc(v) + '</t></is></c>';
+    });
+    sheet += '</row>';
+  });
+  sheet += '</sheetData></worksheet>';
+  var X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  return zipSimpan([
+    { name: '[Content_Types].xml', data: X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
+    { name: '_rels/.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+    { name: 'xl/workbook.xml', data: X + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' + xmlEsc(namaSheet) + '" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+    { name: 'xl/styles.xml', data: X + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>' },
+    { name: 'xl/worksheets/sheet1.xml', data: sheet }
+  ]);
+}
+function unduhBerkas(bytes, nama, mime) {
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([bytes], { type: mime })); a.download = nama;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+/* ---------------- Laporan (atasan dan Admin RR) ---------------- */
 function viewLaporan() {
   var m = main();
-  var d1 = h('input', { type: 'date' }), d2 = h('input', { type: 'date' });
-  var jn = h('select', {}, [h('option', { value: '', text: 'Semua jenis' }), h('option', { value: 'TELAT', text: 'Datang terlambat' }), h('option', { value: 'LEMBUR', text: 'Lembur' })]);
+  var bln = APP.info.hariIni.slice(0, 7);
+  var d1 = h('input', { type: 'month', value: bln }), d2 = h('input', { type: 'month', value: bln });
+  var jn = h('select', {}, [h('option', { value: '', text: 'Semua jenis' })].concat(Object.keys(LAP_JENIS).map(function (k) {
+    return h('option', { value: k, text: LAP_JENIS[k] });
+  })));
   var st = h('select', {}, [h('option', { value: '', text: 'Semua status' })].concat(Object.keys(STATUS_LABEL).map(function (k) {
     return h('option', { value: k, text: STATUS_LABEL[k] });
   })));
   var out = h('div');
   var go = h('button', { class: 'btn pri full', text: 'Tampilkan' });
   go.addEventListener('click', function () {
+    var re = /^\d{4}-(0[1-9]|1[0-2])$/;
+    if (!re.test(d1.value) || !re.test(d2.value)) return banner('err', 'Isi bulan awal dan bulan akhir (contoh 2026-12).');
+    if (d1.value > d2.value) return banner('err', 'Bulan awal tidak boleh setelah bulan akhir.');
     clear(out); out.appendChild(h('div', { class: 'empty', text: 'Memuat...' }));
     call('apiLaporan', { dari: d1.value, sampai: d2.value, jenis: jn.value, status: st.value }).then(function (r) {
       clear(out);
+      var periode = d1.value === d2.value ? blnLabel(d1.value) : blnLabel(d1.value) + ' s/d ' + blnLabel(d2.value);
+      out.appendChild(h('div', { class: 'print-only' }, [
+        h('h2', { text: 'Laporan Pengajuan Karyawan' }),
+        h('div', { text: 'Periode: ' + periode + (jn.value ? ' | Jenis: ' + LAP_JENIS[jn.value] : '') + (st.value ? ' | Status: ' + (STATUS_LABEL[st.value] || st.value) : '') }),
+        h('div', { text: 'Cakupan: ' + r.cakupan + ' | Dicetak oleh ' + r.dibuatOleh + ' pada ' + r.dibuatPada })
+      ]));
       var chips = h('div', { class: 'chips' }, [h('span', { class: 'badge', text: 'Total: ' + r.total })]);
-      Object.keys(r.perJenis).forEach(function (k) { chips.appendChild(h('span', { class: 'badge', text: (JENIS_LABEL[k] || k) + ': ' + r.perJenis[k] })); });
+      Object.keys(r.perJenis).forEach(function (k) { chips.appendChild(h('span', { class: 'badge', text: (LAP_JENIS[k] || k) + ': ' + r.perJenis[k] })); });
       Object.keys(r.perStatus).forEach(function (k) { chips.appendChild(h('span', { class: 'badge s-' + k, text: (STATUS_LABEL[k] || k) + ': ' + r.perStatus[k] })); });
       out.appendChild(chips);
       if (r.top.length) {
-        out.appendChild(h('h3', { text: 'Paling sering mengajukan' }));
+        out.appendChild(h('h3', { text: 'Paling sering' }));
         out.appendChild(h('div', { class: 'muted', text: r.top.map(function (t) { return t.nama + ' (' + t.jumlah + ')'; }).join(', ') }));
       }
-      var tb = h('table');
-      tb.appendChild(h('tr', {}, ['ID', 'Tanggal', 'Jenis', 'Jam', 'Realisasi', 'Nama', 'Status', 'Alasan'].map(function (x) { return h('th', { text: x }); })));
-      r.rows.forEach(function (p) {
-        tb.appendChild(h('tr', {}, [p.ID, p.TglKejadian, JENIS_LABEL[p.Jenis] || p.Jenis,
-          fmtJam(p), p.Realisasi || '-', p.Nama,
-          STATUS_LABEL[p.Status] || p.Status, p.Alasan].map(function (x) { return h('td', { text: x }); })));
+      var cols = ['No', 'ID', 'Jenis', 'Tanggal', 'Waktu', 'Realisasi', 'Nama', 'Status', 'Keterangan'];
+      var data = r.rows.map(function (p, i) {
+        return [String(i + 1), p.ID, LAP_JENIS[p.Jenis] || p.Jenis, p.Tanggal, p.Waktu, p.Realisasi || '-', p.Nama, STATUS_LABEL[p.Status] || p.Status, p.Keterangan];
       });
-      var pr = h('button', { class: 'btn full no-print', text: 'Cetak laporan' });
+      var tb = h('table');
+      tb.appendChild(h('tr', {}, cols.map(function (x) { return h('th', { text: x }); })));
+      data.forEach(function (row) { tb.appendChild(h('tr', {}, row.map(function (x) { return h('td', { text: x }); }))); });
+      var pr = h('button', { class: 'btn full no-print', text: 'Cetak / simpan PDF' });
       pr.addEventListener('click', function () { window.print(); });
       var xl = h('button', { class: 'btn full no-print', text: 'Unduh Excel' });
       xl.addEventListener('click', function () {
-        var cols = ['ID', 'Tanggal', 'Jenis', 'Jam', 'Realisasi', 'Nama', 'Status', 'Alasan'];
-        var q = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
-        var lines = [cols.map(q).join(';')];
-        r.rows.forEach(function (p) {
-          lines.push([p.ID, p.TglKejadian, JENIS_LABEL[p.Jenis] || p.Jenis,
-            fmtJam(p), p.Realisasi || '', p.Nama,
-            STATUS_LABEL[p.Status] || p.Status, p.Alasan].map(q).join(';'));
-        });
-        var blob = new Blob(['\ufeffsep=;\n' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-        var a = document.createElement('a');
-        a.href = URL.createObjectURL(blob); a.download = 'laporan-pengajuan.csv';
-        document.body.appendChild(a); a.click(); a.remove();
+        var rows2 = [['Laporan Pengajuan Karyawan'], ['Periode: ' + periode], ['Cakupan: ' + r.cakupan], ['Dicetak oleh ' + r.dibuatOleh + ' pada ' + r.dibuatPada], [], cols].concat(data);
+        var bytes = buatXlsx('Laporan', rows2, [0, 5], [5, 16, 18, 12, 18, 24, 22, 24, 60]);
+        unduhBerkas(bytes, 'laporan-' + d1.value + (d1.value === d2.value ? '' : '_sd_' + d2.value) + '.xlsx',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       });
       out.appendChild(h('div', { class: 'row2' }, [pr, xl]));
       out.appendChild(h('div', { class: 'scroll' }, [tb]));
-      if (r.total > r.rows.length) out.appendChild(h('div', { class: 'muted', text: 'Menampilkan 500 data pertama. Data lengkap ada di Google Sheets.' }));
+      if (!r.rows.length) out.appendChild(h('div', { class: 'empty', text: 'Tidak ada data pada periode ini.' }));
+      if (r.total > r.rows.length) out.appendChild(h('div', { class: 'muted', text: 'Menampilkan 2000 data pertama.' }));
     }).catch(function (e) { clear(out); banner('err', e.message); });
   });
-  m.appendChild(h('div', { class: 'card' }, [
-    h('div', { class: 'row2' }, [h('div', {}, [h('label', { text: 'Dari tanggal' }), d1]), h('div', {}, [h('label', { text: 'Sampai tanggal' }), d2])]),
+  var kartu = [
+    h('div', { class: 'row2' }, [h('div', {}, [h('label', { text: 'Dari bulan' }), d1]), h('div', {}, [h('label', { text: 'Sampai bulan' }), d2])]),
     h('div', { class: 'row2' }, [h('div', {}, [h('label', { text: 'Jenis' }), jn]), h('div', {}, [h('label', { text: 'Status' }), st])]),
-    go,
-    h('p', { class: 'muted' }, [h('a', { href: APP.info.sheetUrl, target: '_blank', rel: 'noopener', text: 'Buka data lengkap di Google Sheets' })])
-  ]));
+    go
+  ];
+  if (APP.info.sheetUrl) kartu.push(h('p', { class: 'muted' }, [h('a', { href: APP.info.sheetUrl, target: '_blank', rel: 'noopener', text: 'Buka data lengkap di Google Sheets' })]));
+  m.appendChild(h('div', { class: 'card no-print' }, kartu));
   m.appendChild(out);
 }
 
