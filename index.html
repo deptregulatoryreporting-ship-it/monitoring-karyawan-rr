@@ -64,7 +64,7 @@ var STATUS_LABEL = {
   MENUNGGU_APPROVAL_1: 'Menunggu approval 1', MENUNGGU_PROGRESS: 'Menunggu update progress',
   MENUNGGU_APPROVAL_2: 'Menunggu approval 2', SELESAI: 'Selesai', DITOLAK: 'Ditolak'
 };
-var JENIS_LABEL = { TELAT: 'Datang telat', LEMBUR: 'Lembur' };
+var JENIS_LABEL = { TELAT: 'Datang terlambat', LEMBUR: 'Lembur' };
 
 function h(tag, attrs, kids) {
   var e = document.createElement(tag);
@@ -115,7 +115,7 @@ function badge(status) {
 }
 
 function fmtJam(p) {
-  return p.Jenis === 'LEMBUR' ? (p.Jam + ' - ' + p.JamSelesai) : ('est. ' + p.Jam);
+  return p.Jenis === 'LEMBUR' ? (p.Jam + ' - ' + p.JamSelesai) : p.Jam;
 }
 
 function renderNav() {
@@ -147,16 +147,21 @@ function show() {
 function viewAjukan() {
   var m = main();
   var jenis = h('select', { id: 'f-jenis' }, [
-    h('option', { value: 'TELAT', text: 'Datang telat' }),
+    h('option', { value: 'TELAT', text: 'Datang terlambat' }),
     h('option', { value: 'LEMBUR', text: 'Lembur' })
   ]);
   var tgl = h('input', { id: 'f-tgl', type: 'date', value: APP.info.hariIni });
-  var lblJam = h('label', { for: 'f-jam', text: 'Estimasi datang ke kantor' });
+  var lblTgl = h('label', { for: 'f-tgl', text: 'Tanggal masuk kantor' });
+  var lblJam = h('label', { for: 'f-jam', text: 'Jam masuk kantor' });
   var jam = h('input', { id: 'f-jam', type: 'time' });
   var jamS = h('input', { id: 'f-jams', type: 'time' });
   var boxS = h('div', { id: 'box-jams', style: 'display:none' }, [h('label', { for: 'f-jams', text: 'Jam selesai lembur' }), jamS]);
-  var alasan = h('textarea', { id: 'f-alasan', maxlength: '1000', placeholder: 'Contoh: lembur sampai dini hari untuk upload evidence' });
+  var alasan = h('textarea', { id: 'f-alasan', maxlength: '1000', placeholder: 'Contoh: terlambat karena ban motor bocor' });
   var jdBox = h('div', { id: 'jd-box' });
+  var boxJD = h('div', { id: 'box-jd', style: 'display:none' }, [
+    h('label', { text: 'Job desk' }), jdBox,
+    h('button', { class: 'btn', type: 'button', text: '+ Tambah job desk', onclick: function () { tambahJD(); } })
+  ]);
   var file = h('input', { id: 'f-file', type: 'file', accept: 'image/jpeg,image/png,application/pdf' });
   var btn = h('button', { class: 'btn pri full', text: 'Kirim pengajuan' });
 
@@ -170,24 +175,29 @@ function viewAjukan() {
   }
   tambahJD();
 
-  jenis.addEventListener('change', function () {
+  function ubahJenis() {
     var l = jenis.value === 'LEMBUR';
-    lblJam.textContent = l ? 'Jam mulai lembur' : 'Estimasi datang ke kantor';
+    lblTgl.textContent = l ? 'Tanggal lembur' : 'Tanggal masuk kantor';
+    lblJam.textContent = l ? 'Jam mulai lembur' : 'Jam masuk kantor';
+    alasan.placeholder = l ? 'Contoh: lembur sampai dini hari untuk upload evidence' : 'Contoh: terlambat karena ban motor bocor';
     boxS.style.display = l ? 'block' : 'none';
-  });
+    boxJD.style.display = l ? 'block' : 'none';
+  }
+  jenis.addEventListener('change', ubahJenis);
+  ubahJenis();
 
   btn.addEventListener('click', function () {
     var payload = {
       jenis: jenis.value, tgl: tgl.value, jam: jam.value, jamSelesai: jamS.value,
       alasan: alasan.value,
-      jobdesk: Array.prototype.map.call(jdBox.querySelectorAll('input'), function (i) { return i.value; })
+      jobdesk: jenis.value !== 'LEMBUR' ? [] : Array.prototype.map.call(jdBox.querySelectorAll('input'), function (i) { return i.value; })
     };
     var f = file.files[0];
     var maxB = APP.info.maksMB * 1024 * 1024;
     if (!payload.tgl || !payload.jam) return banner('err', 'Tanggal dan jam wajib diisi.');
     if (payload.jenis === 'LEMBUR' && !payload.jamSelesai) return banner('err', 'Jam selesai lembur wajib diisi.');
     if (!payload.alasan.trim()) return banner('err', 'Alasan wajib diisi.');
-    if (!payload.jobdesk.some(function (x) { return x.trim(); })) return banner('err', 'Isi minimal satu job desk.');
+    if (payload.jenis === 'LEMBUR' && !payload.jobdesk.some(function (x) { return x.trim(); })) return banner('err', 'Isi minimal satu job desk.');
     if (APP.info.lampiranWajib && !f) return banner('err', 'Lampiran wajib diunggah.');
     if (f && f.size > maxB) return banner('err', 'Ukuran lampiran maksimal ' + APP.info.maksMB + ' MB.');
 
@@ -216,13 +226,12 @@ function viewAjukan() {
     h('div', { class: 'muted', text: 'Pemohon: ' + APP.info.me.nama + ' (' + APP.info.me.email + ')' }),
     h('label', { for: 'f-jenis', text: 'Jenis pengajuan' }), jenis,
     h('div', { class: 'row2' }, [
-      h('div', {}, [h('label', { for: 'f-tgl', text: 'Tanggal kejadian' }), tgl]),
+      h('div', {}, [lblTgl, tgl]),
       h('div', {}, [lblJam, jam])
     ]),
     boxS,
     h('label', { for: 'f-alasan', text: 'Alasan' }), alasan,
-    h('label', { text: 'Job desk' }), jdBox,
-    h('button', { class: 'btn', type: 'button', text: '+ Tambah job desk', onclick: tambahJD }),
+    boxJD,
     h('label', { for: 'f-file', text: 'Lampiran' + (APP.info.lampiranWajib ? ' (wajib)' : '') + ' - JPG, PNG, atau PDF, maks ' + APP.info.maksMB + ' MB' }),
     file, btn
   ]));
@@ -254,11 +263,12 @@ function bukaDetail(id) {
     var p = d.p;
     m.appendChild(h('button', { class: 'btn', text: 'Kembali', onclick: function () { show(); } }));
     var kv = h('div', { class: 'kv' });
+    var tl = p.Jenis === 'TELAT';
     [
       ['Nomor', p.ID], ['Jenis', JENIS_LABEL[p.Jenis] || p.Jenis], ['Pemohon', p.Nama],
-      ['Tanggal', p.TglKejadian], [p.Jenis === 'LEMBUR' ? 'Jam lembur' : 'Estimasi datang', fmtJam(p).replace('est. ', '')],
-      ['Alasan', p.Alasan], ['Realisasi', p.Realisasi || '-'], ['Catatan progress', p.CatProgress || '-']
-    ].forEach(function (r) { kv.appendChild(h('span', { text: r[0] })); kv.appendChild(h('span', { text: r[1] })); });
+      [tl ? 'Tanggal masuk kantor' : 'Tanggal', p.TglKejadian], [tl ? 'Jam masuk kantor' : 'Jam lembur', fmtJam(p)],
+      ['Alasan', p.Alasan]
+    ].concat(tl && !p.Realisasi ? [] : [['Realisasi', p.Realisasi || '-'], ['Catatan progress', p.CatProgress || '-']]).forEach(function (r) { kv.appendChild(h('span', { text: r[0] })); kv.appendChild(h('span', { text: r[1] })); });
     var card = h('div', { class: 'card' }, [h('div', { class: 'top' }, [badge(p.Status)]), kv]);
     if (p.adaLampiran) {
       var lb = h('button', { class: 'btn', text: 'Lihat lampiran' });
@@ -274,10 +284,12 @@ function bukaDetail(id) {
       });
       card.appendChild(h('p', {}, [lb]));
     }
-    card.appendChild(h('h3', { text: 'Job desk' }));
-    d.jobdesk.forEach(function (j) {
-      card.appendChild(h('div', { class: 'hist', text: j.No + '. ' + j.Uraian + (j.Progres ? '  ->  ' + j.Progres : '') }));
-    });
+    if (d.jobdesk.length) {
+      card.appendChild(h('h3', { text: 'Job desk' }));
+      d.jobdesk.forEach(function (j) {
+        card.appendChild(h('div', { class: 'hist', text: j.No + '. ' + j.Uraian + (j.Progres ? '  ->  ' + j.Progres : '') }));
+      });
+    }
     card.appendChild(h('h3', { text: 'Riwayat' }));
     d.riwayat.forEach(function (r) {
       card.appendChild(h('div', { class: 'hist', text: r.Waktu + ' | ' + r.Oleh + ' | ' + r.Aksi + (r.Catatan ? ' | ' + r.Catatan : '') }));
@@ -331,7 +343,7 @@ function bukaDetail(id) {
 function viewLaporan() {
   var m = main();
   var d1 = h('input', { type: 'date' }), d2 = h('input', { type: 'date' });
-  var jn = h('select', {}, [h('option', { value: '', text: 'Semua jenis' }), h('option', { value: 'TELAT', text: 'Datang telat' }), h('option', { value: 'LEMBUR', text: 'Lembur' })]);
+  var jn = h('select', {}, [h('option', { value: '', text: 'Semua jenis' }), h('option', { value: 'TELAT', text: 'Datang terlambat' }), h('option', { value: 'LEMBUR', text: 'Lembur' })]);
   var st = h('select', {}, [h('option', { value: '', text: 'Semua status' })].concat(Object.keys(STATUS_LABEL).map(function (k) {
     return h('option', { value: k, text: STATUS_LABEL[k] });
   })));
