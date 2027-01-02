@@ -216,7 +216,7 @@ function viewAjukan() {
     if (l && (!payload.tglSelesai || !payload.jamSelesai)) return banner('err', 'Tanggal dan jam selesai lembur wajib diisi.');
     if (l && (!payload.tglMasuk || !payload.jamMasuk)) return banner('err', 'Tanggal dan jam masuk kantor wajib diisi.');
     if (l && payload.tglSelesai + ' ' + payload.jamSelesai <= payload.tgl + ' ' + payload.jam) return banner('err', 'Waktu selesai lembur harus setelah waktu mulai.');
-    if (l && payload.tglMasuk + ' ' + payload.jamMasuk < payload.tglSelesai + ' ' + payload.jamSelesai) return banner('err', 'Waktu masuk kantor tidak boleh sebelum lembur selesai.');
+    if (l && payload.tglMasuk + ' ' + payload.jamMasuk > payload.tgl + ' ' + payload.jam) return banner('err', 'Waktu masuk kantor tidak boleh setelah lembur dimulai.');
     if (!payload.alasan.trim()) return banner('err', 'Alasan wajib diisi.');
     if (l && !payload.jobdesk.some(function (x) { return x.trim(); })) return banner('err', 'Isi minimal satu job desk.');
     if (APP.info.lampiranWajib && !f) return banner('err', 'Lampiran wajib diunggah.');
