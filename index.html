@@ -49,6 +49,8 @@
   .chips { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
   .hist { font-size:13px; color:var(--mut); margin:3px 0; }
   .muted { color:var(--mut); font-size:13px; }
+  .bar { height:6px; background:#e9edf3; border-radius:4px; overflow:hidden; margin:2px 0 8px; }
+  .bar i { display:block; height:100%; background:var(--ok); }
   a { color:var(--pri); }
 </style>
 </head>
@@ -115,7 +117,8 @@ function badge(status) {
 }
 
 function fmtJam(p) {
-  return p.Jenis === 'LEMBUR' ? (p.Jam + ' - ' + p.JamSelesai) : p.Jam;
+  if (p.Jenis !== 'LEMBUR') return p.Jam;
+  return p.Jam + ' - ' + (p.TglSelesai && p.TglSelesai !== p.TglKejadian ? p.TglSelesai + ' ' : '') + p.JamSelesai;
 }
 
 function renderNav() {
@@ -146,16 +149,27 @@ function show() {
 /* ---------------- Ajukan ---------------- */
 function viewAjukan() {
   var m = main();
+  var hari = APP.info.hariIni;
   var jenis = h('select', { id: 'f-jenis' }, [
     h('option', { value: 'TELAT', text: 'Datang terlambat' }),
     h('option', { value: 'LEMBUR', text: 'Lembur' })
   ]);
-  var tgl = h('input', { id: 'f-tgl', type: 'date', value: APP.info.hariIni });
+  var tgl = h('input', { id: 'f-tgl', type: 'date', value: hari });
+  var jam = h('input', { id: 'f-jam', type: 'time' });
   var lblTgl = h('label', { for: 'f-tgl', text: 'Tanggal masuk kantor' });
   var lblJam = h('label', { for: 'f-jam', text: 'Jam masuk kantor' });
-  var jam = h('input', { id: 'f-jam', type: 'time' });
+  var tglS = h('input', { id: 'f-tgls', type: 'date', value: hari });
   var jamS = h('input', { id: 'f-jams', type: 'time' });
-  var boxS = h('div', { id: 'box-jams', style: 'display:none' }, [h('label', { for: 'f-jams', text: 'Jam selesai lembur' }), jamS]);
+  var tglM = h('input', { id: 'f-tglm', type: 'date', value: hari });
+  var jamM = h('input', { id: 'f-jamm', type: 'time' });
+  var boxS = h('div', { id: 'box-sel', class: 'row2', style: 'display:none' }, [
+    h('div', {}, [h('label', { for: 'f-tgls', text: 'Tanggal selesai lembur' }), tglS]),
+    h('div', {}, [h('label', { for: 'f-jams', text: 'Jam selesai lembur' }), jamS])
+  ]);
+  var boxM = h('div', { id: 'box-masuk', class: 'row2', style: 'display:none' }, [
+    h('div', {}, [h('label', { for: 'f-tglm', text: 'Tanggal masuk kantor' }), tglM]),
+    h('div', {}, [h('label', { for: 'f-jamm', text: 'Jam masuk kantor' }), jamM])
+  ]);
   var alasan = h('textarea', { id: 'f-alasan', maxlength: '1000', placeholder: 'Contoh: terlambat karena ban motor bocor' });
   var jdBox = h('div', { id: 'jd-box' });
   var boxJD = h('div', { id: 'box-jd', style: 'display:none' }, [
@@ -177,27 +191,34 @@ function viewAjukan() {
 
   function ubahJenis() {
     var l = jenis.value === 'LEMBUR';
-    lblTgl.textContent = l ? 'Tanggal lembur' : 'Tanggal masuk kantor';
+    lblTgl.textContent = l ? 'Tanggal mulai lembur' : 'Tanggal masuk kantor';
     lblJam.textContent = l ? 'Jam mulai lembur' : 'Jam masuk kantor';
     alasan.placeholder = l ? 'Contoh: lembur sampai dini hari untuk upload evidence' : 'Contoh: terlambat karena ban motor bocor';
-    boxS.style.display = l ? 'block' : 'none';
+    boxS.style.display = l ? 'grid' : 'none';
+    boxM.style.display = l ? 'grid' : 'none';
     boxJD.style.display = l ? 'block' : 'none';
   }
   jenis.addEventListener('change', ubahJenis);
   ubahJenis();
 
   btn.addEventListener('click', function () {
+    var l = jenis.value === 'LEMBUR';
     var payload = {
-      jenis: jenis.value, tgl: tgl.value, jam: jam.value, jamSelesai: jamS.value,
+      jenis: jenis.value, tgl: tgl.value, jam: jam.value,
+      tglSelesai: l ? tglS.value : '', jamSelesai: l ? jamS.value : '',
+      tglMasuk: l ? tglM.value : '', jamMasuk: l ? jamM.value : '',
       alasan: alasan.value,
-      jobdesk: jenis.value !== 'LEMBUR' ? [] : Array.prototype.map.call(jdBox.querySelectorAll('input'), function (i) { return i.value; })
+      jobdesk: !l ? [] : Array.prototype.map.call(jdBox.querySelectorAll('input'), function (i) { return i.value; })
     };
     var f = file.files[0];
     var maxB = APP.info.maksMB * 1024 * 1024;
-    if (!payload.tgl || !payload.jam) return banner('err', 'Tanggal dan jam wajib diisi.');
-    if (payload.jenis === 'LEMBUR' && !payload.jamSelesai) return banner('err', 'Jam selesai lembur wajib diisi.');
+    if (!payload.tgl || !payload.jam) return banner('err', l ? 'Tanggal dan jam mulai lembur wajib diisi.' : 'Tanggal dan jam masuk kantor wajib diisi.');
+    if (l && (!payload.tglSelesai || !payload.jamSelesai)) return banner('err', 'Tanggal dan jam selesai lembur wajib diisi.');
+    if (l && (!payload.tglMasuk || !payload.jamMasuk)) return banner('err', 'Tanggal dan jam masuk kantor wajib diisi.');
+    if (l && payload.tglSelesai + ' ' + payload.jamSelesai <= payload.tgl + ' ' + payload.jam) return banner('err', 'Waktu selesai lembur harus setelah waktu mulai.');
+    if (l && payload.tglMasuk + ' ' + payload.jamMasuk < payload.tglSelesai + ' ' + payload.jamSelesai) return banner('err', 'Waktu masuk kantor tidak boleh sebelum lembur selesai.');
     if (!payload.alasan.trim()) return banner('err', 'Alasan wajib diisi.');
-    if (payload.jenis === 'LEMBUR' && !payload.jobdesk.some(function (x) { return x.trim(); })) return banner('err', 'Isi minimal satu job desk.');
+    if (l && !payload.jobdesk.some(function (x) { return x.trim(); })) return banner('err', 'Isi minimal satu job desk.');
     if (APP.info.lampiranWajib && !f) return banner('err', 'Lampiran wajib diunggah.');
     if (f && f.size > maxB) return banner('err', 'Ukuran lampiran maksimal ' + APP.info.maksMB + ' MB.');
 
@@ -229,7 +250,7 @@ function viewAjukan() {
       h('div', {}, [lblTgl, tgl]),
       h('div', {}, [lblJam, jam])
     ]),
-    boxS,
+    boxS, boxM,
     h('label', { for: 'f-alasan', text: 'Alasan' }), alasan,
     boxJD,
     h('label', { for: 'f-file', text: 'Lampiran' + (APP.info.lampiranWajib ? ' (wajib)' : '') + ' - JPG, PNG, atau PDF, maks ' + APP.info.maksMB + ' MB' }),
@@ -264,11 +285,21 @@ function bukaDetail(id) {
     m.appendChild(h('button', { class: 'btn', text: 'Kembali', onclick: function () { show(); } }));
     var kv = h('div', { class: 'kv' });
     var tl = p.Jenis === 'TELAT';
-    [
-      ['Nomor', p.ID], ['Jenis', JENIS_LABEL[p.Jenis] || p.Jenis], ['Pemohon', p.Nama],
-      [tl ? 'Tanggal masuk kantor' : 'Tanggal', p.TglKejadian], [tl ? 'Jam masuk kantor' : 'Jam lembur', fmtJam(p)],
-      ['Alasan', p.Alasan]
-    ].concat(tl && !p.Realisasi ? [] : [['Realisasi', p.Realisasi || '-'], ['Catatan progress', p.CatProgress || '-']]).forEach(function (r) { kv.appendChild(h('span', { text: r[0] })); kv.appendChild(h('span', { text: r[1] })); });
+    var rows = [['Nomor', p.ID], ['Jenis', JENIS_LABEL[p.Jenis] || p.Jenis], ['Pemohon', p.Nama]];
+    if (tl) {
+      rows.push(['Tanggal masuk kantor', p.TglKejadian], ['Jam masuk kantor', p.Jam]);
+    } else {
+      rows.push(['Mulai lembur', p.TglKejadian + ' ' + p.Jam], ['Selesai lembur', (p.TglSelesai || p.TglKejadian) + ' ' + p.JamSelesai]);
+      if (p.JamMasuk) rows.push(['Masuk kantor', p.TglMasuk + ' ' + p.JamMasuk]);
+    }
+    rows.push(['Alasan', p.Alasan]);
+    if (p.RealJamMulai) {
+      rows.push(['Realisasi mulai', p.RealTglMulai + ' ' + p.RealJamMulai], ['Realisasi selesai', p.RealTglSelesai + ' ' + p.RealJamSelesai]);
+    } else if (p.Realisasi) {
+      rows.push(['Realisasi', p.Realisasi]);
+    }
+    if (p.CatProgress) rows.push(['Catatan progress', p.CatProgress]);
+    rows.forEach(function (r) { kv.appendChild(h('span', { text: r[0] })); kv.appendChild(h('span', { text: r[1] })); });
     var card = h('div', { class: 'card' }, [h('div', { class: 'top' }, [badge(p.Status)]), kv]);
     if (p.adaLampiran) {
       var lb = h('button', { class: 'btn', text: 'Lihat lampiran' });
@@ -287,7 +318,9 @@ function bukaDetail(id) {
     if (d.jobdesk.length) {
       card.appendChild(h('h3', { text: 'Job desk' }));
       d.jobdesk.forEach(function (j) {
-        card.appendChild(h('div', { class: 'hist', text: j.No + '. ' + j.Uraian + (j.Progres ? '  ->  ' + j.Progres : '') }));
+        var n = /^\d{1,3}$/.test(String(j.Progres || '')) ? Number(j.Progres) : null;
+        card.appendChild(h('div', { class: 'hist', text: j.No + '. ' + j.Uraian + (n !== null ? '  -  ' + n + '%' : (j.Progres ? '  ->  ' + j.Progres : '')) }));
+        if (n !== null) card.appendChild(h('div', { class: 'bar' }, [h('i', { style: 'width:' + Math.min(n, 100) + '%' })]));
       });
     }
     card.appendChild(h('h3', { text: 'Riwayat' }));
@@ -314,27 +347,47 @@ function bukaDetail(id) {
     }
 
     if (d.bolehProgress) {
-      var real = h('input', { type: 'time' });
+      var lm = p.Jenis === 'LEMBUR';
+      var rT1 = h('input', { type: 'date', value: p.RealTglMulai || p.TglKejadian });
+      var rJ1 = h('input', { type: 'time', value: p.RealJamMulai || p.Jam });
+      var rT2 = h('input', { type: 'date', value: p.RealTglSelesai || p.TglSelesai || p.TglKejadian });
+      var rJ2 = h('input', { type: 'time', value: p.RealJamSelesai || p.JamSelesai || '' });
       var cp = h('textarea', { placeholder: 'Ringkasan hasil kerja' });
       var box = h('div');
       d.jobdesk.forEach(function (j) {
-        box.appendChild(h('label', { text: j.No + '. ' + j.Uraian }));
-        box.appendChild(h('input', { type: 'text', 'data-no': j.No, maxlength: '300', value: j.Progres || '', placeholder: 'Progres / hasil' }));
+        box.appendChild(h('label', { text: j.No + '. ' + j.Uraian + ' (% selesai)' }));
+        box.appendChild(h('input', { type: 'number', min: '0', max: '100', step: '1', inputmode: 'numeric', 'data-no': j.No,
+          value: /^\d{1,3}$/.test(String(j.Progres || '')) ? j.Progres : '', placeholder: '0 sampai 100' }));
       });
       var bk = h('button', { class: 'btn pri full', text: 'Kirim update progress' });
       bk.addEventListener('click', function () {
-        if (!real.value) return banner('err', 'Isi jam realisasi.');
+        var data = { tglMulai: rT1.value, jamMulai: rJ1.value, tglSelesai: rT2.value, jamSelesai: rJ2.value, catatan: cp.value, progres: [] };
+        if (lm) {
+          if (!data.tglMulai || !data.jamMulai || !data.tglSelesai || !data.jamSelesai) return banner('err', 'Isi tanggal dan jam mulai serta selesai realisasi lembur.');
+          if (data.tglSelesai + ' ' + data.jamSelesai <= data.tglMulai + ' ' + data.jamMulai) return banner('err', 'Waktu selesai realisasi harus setelah waktu mulai.');
+          var inputs = box.querySelectorAll('input');
+          for (var i = 0; i < inputs.length; i++) {
+            var v = inputs[i].value.trim(), n = Number(v);
+            if (v === '' || !isFinite(n) || n < 0 || n > 100 || Math.floor(n) !== n) return banner('err', 'Persentase job desk no. ' + inputs[i].getAttribute('data-no') + ' harus angka bulat 0 sampai 100.');
+            data.progres.push({ no: inputs[i].getAttribute('data-no'), persen: n });
+          }
+        } else if (!data.jamSelesai) return banner('err', 'Isi jam realisasi.');
         bk.disabled = true;
-        var progres = Array.prototype.map.call(box.querySelectorAll('input'), function (i) {
-          return { no: i.getAttribute('data-no'), progres: i.value };
-        });
-        call('apiProgress', id, { realisasi: real.value, catatan: cp.value, progres: progres }).then(function () {
+        call('apiProgress', id, data).then(function () {
           show(); banner('ok', 'Progress terkirim untuk approval kedua.');
         }).catch(function (e) { bk.disabled = false; banner('err', e.message); });
       });
-      m.appendChild(h('div', { class: 'card' }, [h('b', { text: 'Update progress' }),
-        h('label', { text: p.Jenis === 'LEMBUR' ? 'Jam selesai aktual' : 'Jam datang aktual' }), real,
-        box, h('label', { text: 'Catatan' }), cp, bk]));
+      var kids = [h('b', { text: 'Update progress' })];
+      if (lm) {
+        kids.push(
+          h('div', { class: 'row2' }, [h('div', {}, [h('label', { text: 'Tanggal mulai realisasi lembur' }), rT1]), h('div', {}, [h('label', { text: 'Jam mulai realisasi lembur' }), rJ1])]),
+          h('div', { class: 'row2' }, [h('div', {}, [h('label', { text: 'Tanggal selesai realisasi lembur' }), rT2]), h('div', {}, [h('label', { text: 'Jam selesai realisasi lembur' }), rJ2])]),
+          box);
+      } else {
+        kids.push(h('label', { text: 'Jam datang aktual' }), rJ2);
+      }
+      kids.push(h('label', { text: 'Catatan' }), cp, bk);
+      m.appendChild(h('div', { class: 'card' }, kids));
     }
   }).catch(function (e) { clear(m); banner('err', e.message); });
 }
@@ -365,7 +418,7 @@ function viewLaporan() {
       tb.appendChild(h('tr', {}, ['ID', 'Tanggal', 'Jenis', 'Jam', 'Realisasi', 'Nama', 'Status', 'Alasan'].map(function (x) { return h('th', { text: x }); })));
       r.rows.forEach(function (p) {
         tb.appendChild(h('tr', {}, [p.ID, p.TglKejadian, JENIS_LABEL[p.Jenis] || p.Jenis,
-          p.Jenis === 'LEMBUR' ? p.Jam + '-' + p.JamSelesai : p.Jam, p.Realisasi || '-', p.Nama,
+          fmtJam(p), p.Realisasi || '-', p.Nama,
           STATUS_LABEL[p.Status] || p.Status, p.Alasan].map(function (x) { return h('td', { text: x }); })));
       });
       var pr = h('button', { class: 'btn full no-print', text: 'Cetak laporan' });
@@ -377,7 +430,7 @@ function viewLaporan() {
         var lines = [cols.map(q).join(';')];
         r.rows.forEach(function (p) {
           lines.push([p.ID, p.TglKejadian, JENIS_LABEL[p.Jenis] || p.Jenis,
-            p.Jenis === 'LEMBUR' ? p.Jam + '-' + p.JamSelesai : p.Jam, p.Realisasi || '', p.Nama,
+            fmtJam(p), p.Realisasi || '', p.Nama,
             STATUS_LABEL[p.Status] || p.Status, p.Alasan].map(q).join(';'));
         });
         var blob = new Blob(['\ufeffsep=;\n' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
