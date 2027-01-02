@@ -361,18 +361,36 @@ function viewAjukan() {
 }
 
 /* ---------------- Dinas & Tamu (tanpa approval) ---------------- */
+function kotakCari(ph, onCari) {
+  var i = h('input', { type: 'search', placeholder: ph, 'aria-label': 'Cari' });
+  i.addEventListener('input', function () { onCari(i.value.trim().toLowerCase()); });
+  return i;
+}
+
 function viewDinas() {
   var m = main();
   m.appendChild(h('div', { class: 'empty', text: 'Memuat...' }));
   call('apiDinasList').then(function (rows) {
     clear(m);
     if (!rows.length) return m.appendChild(h('div', { class: 'empty', text: 'Belum ada data dinas atau tamu.' }));
-    rows.forEach(function (r) {
-      m.appendChild(h('div', { class: 'card item', onclick: function () { bukaDinas(r); } }, [
-        h('div', { class: 'top' }, [h('b', { text: r.ID + ' - ' + (DJENIS_LABEL[r.Jenis] || r.Jenis) }), h('span', { class: 'badge', text: 'Tersimpan' })]),
-        h('div', { class: 'sub', text: r.Client + ' | ' + r.TglMulai + (r.TglSelesai !== r.TglMulai ? ' s/d ' + r.TglSelesai : '') + ' | ' + r.Nama })
-      ]));
-    });
+    var box = h('div');
+    function tampil(q) {
+      clear(box);
+      var n = 0;
+      rows.forEach(function (r) {
+        var teks = [r.ID, DJENIS_LABEL[r.Jenis] || r.Jenis, r.Client, r.TempatUAT, r.AgendaUAT, r.PM, r.Peserta, r.Nama, r.TglMulai, r.TglSelesai].join(' ').toLowerCase();
+        if (q && teks.indexOf(q) < 0) return;
+        n++;
+        box.appendChild(h('div', { class: 'card item', onclick: function () { bukaDinas(r); } }, [
+          h('div', { class: 'top' }, [h('b', { text: r.ID + ' - ' + (DJENIS_LABEL[r.Jenis] || r.Jenis) }), h('span', { class: 'badge', text: 'Tersimpan' })]),
+          h('div', { class: 'sub', text: r.Client + ' | ' + r.TglMulai + (r.TglSelesai !== r.TglMulai ? ' s/d ' + r.TglSelesai : '') + ' | ' + r.Nama })
+        ]));
+      });
+      if (!n) box.appendChild(h('div', { class: 'empty', text: 'Tidak ada yang cocok dengan pencarian.' }));
+    }
+    m.appendChild(h('div', { class: 'card' }, [kotakCari('Cari nomor, client, tempat, agenda, PM, peserta...', tampil)]));
+    m.appendChild(box);
+    tampil('');
   }).catch(function (e) { clear(m); banner('err', e.message); });
 }
 
@@ -410,12 +428,24 @@ function viewList(fn, kosong) {
   call(fn).then(function (rows) {
     clear(m);
     if (!rows.length) return m.appendChild(h('div', { class: 'empty', text: kosong }));
-    rows.forEach(function (p) {
-      m.appendChild(h('div', { class: 'card item', onclick: function () { bukaDetail(p.ID); } }, [
-        h('div', { class: 'top' }, [h('b', { text: p.ID + ' - ' + (JENIS_LABEL[p.Jenis] || p.Jenis) }), badge(p.Status)]),
-        h('div', { class: 'sub', text: p.Nama + ' | ' + p.TglKejadian + ' | ' + fmtJam(p) })
-      ]));
-    });
+    var box = h('div');
+    function tampil(q) {
+      clear(box);
+      var n = 0;
+      rows.forEach(function (p) {
+        var teks = [p.ID, JENIS_LABEL[p.Jenis] || p.Jenis, p.Nama, p.TglKejadian, fmtJam(p), STATUS_LABEL[p.Status] || p.Status, p.Alasan].join(' ').toLowerCase();
+        if (q && teks.indexOf(q) < 0) return;
+        n++;
+        box.appendChild(h('div', { class: 'card item', onclick: function () { bukaDetail(p.ID); } }, [
+          h('div', { class: 'top' }, [h('b', { text: p.ID + ' - ' + (JENIS_LABEL[p.Jenis] || p.Jenis) }), badge(p.Status)]),
+          h('div', { class: 'sub', text: p.Nama + ' | ' + p.TglKejadian + ' | ' + fmtJam(p) })
+        ]));
+      });
+      if (!n) box.appendChild(h('div', { class: 'empty', text: 'Tidak ada yang cocok dengan pencarian.' }));
+    }
+    m.appendChild(h('div', { class: 'card' }, [kotakCari('Cari nomor, nama, tanggal, jenis, status...', tampil)]));
+    m.appendChild(box);
+    tampil('');
   }).catch(function (e) { clear(m); banner('err', e.message); });
 }
 
