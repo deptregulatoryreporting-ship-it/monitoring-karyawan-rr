@@ -609,6 +609,26 @@ function unduhBerkas(bytes, nama, mime) {
   document.body.appendChild(a); a.click(); a.remove();
 }
 
+/* ---------------- Unduh lampiran ---------------- */
+function unduhLampiran(id, btn) {
+  var t = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Memuat...';
+  call('apiLaporanDetail', id, true).then(function (d) {
+    var l = d.lampiran;
+    if (!l || !l.base64) throw new Error('Lampiran tidak tersedia.');
+    var bin = atob(l.base64), arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    unduhBerkas(arr, id + '_' + l.nama, l.mime || 'application/octet-stream');
+  }).catch(function (e) { banner('err', e.message); })
+    .then(function () { btn.disabled = false; btn.textContent = t; });
+}
+function lampTd(p) {
+  if (!p || !p.Lampiran) return h('td', { class: 'no-print muted', text: '-' });
+  var b = h('button', { class: 'btn', text: 'Unduh' });
+  b.addEventListener('click', function () { unduhLampiran(p.ID, b); });
+  return h('td', { class: 'no-print' }, [b]);
+}
+
 /* ---------------- Cetak detail + bukti ---------------- */
 function kartuDetail(d) {
   var box = h('div', { class: 'cd-item' });
@@ -724,13 +744,13 @@ function viewLaporan() {
       semuaCek.checked = true;
       semuaCek.addEventListener('change', function () { cek.forEach(function (c) { c.checked = semuaCek.checked; }); hitung(); });
       var tb = h('table', { class: 'lap' });
-      tb.appendChild(h('tr', {}, [h('th', { class: 'no-print' }, [semuaCek])].concat(cols.map(function (x) { return h('th', { text: x }); }))));
-      data.forEach(function (row) {
+      tb.appendChild(h('tr', {}, [h('th', { class: 'no-print' }, [semuaCek])].concat(cols.map(function (x) { return h('th', { text: x }); }), [h('th', { class: 'no-print', text: 'Lampiran' })])));
+      data.forEach(function (row, ri) {
         var c = h('input', { type: 'checkbox' });
         c.checked = true; c.addEventListener('change', hitung); cek.push(c);
         tb.appendChild(h('tr', {}, [h('td', { class: 'no-print' }, [c])].concat(row.map(function (x, j) {
           return h('td', { text: x, class: (j === 1 || j === 3 || j === 4) ? 'nw' : (j === 7 ? 'ket' : '') });
-        }))));
+        }), [lampTd(r.rows[ri])])));
       });
       hitung();
       det.addEventListener('click', function () {
