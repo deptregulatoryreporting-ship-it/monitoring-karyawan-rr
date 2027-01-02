@@ -67,6 +67,7 @@ var STATUS_LABEL = {
   MENUNGGU_APPROVAL_2: 'Menunggu approval 2', SELESAI: 'Selesai', DITOLAK: 'Ditolak'
 };
 var JENIS_LABEL = { TELAT: 'Datang terlambat', LEMBUR: 'Lembur' };
+var DJENIS_LABEL = { DINAS: 'Dinas', TAMU: 'Tamu' };
 
 function h(tag, attrs, kids) {
   var e = document.createElement(tag);
@@ -124,7 +125,7 @@ function fmtJam(p) {
 function renderNav() {
   var nav = document.getElementById('nav');
   clear(nav);
-  var tabs = [['ajukan', 'Ajukan'], ['saya', 'Pengajuan saya'], ['approval', 'Persetujuan']];
+  var tabs = [['ajukan', 'Ajukan'], ['saya', 'Pengajuan saya'], ['dinas', 'Dinas & Tamu'], ['approval', 'Persetujuan']];
   if (APP.info.sheetUrl) tabs.push(['laporan', 'Laporan']);
   tabs.push(['akun', 'Akun']);
   tabs.forEach(function (t) {
@@ -141,6 +142,7 @@ function show() {
   clear(m);
   if (APP.tab === 'ajukan') return viewAjukan();
   if (APP.tab === 'saya') return viewList('apiSaya', 'Belum ada pengajuan.');
+  if (APP.tab === 'dinas') return viewDinas();
   if (APP.tab === 'approval') return viewList('apiPersetujuan', 'Tidak ada yang menunggu persetujuan Anda.');
   if (APP.tab === 'laporan') return viewLaporan();
   if (APP.tab === 'akun') return viewAkun();
@@ -152,7 +154,9 @@ function viewAjukan() {
   var hari = APP.info.hariIni;
   var jenis = h('select', { id: 'f-jenis' }, [
     h('option', { value: 'TELAT', text: 'Datang terlambat' }),
-    h('option', { value: 'LEMBUR', text: 'Lembur' })
+    h('option', { value: 'LEMBUR', text: 'Lembur' }),
+    h('option', { value: 'DINAS', text: 'Dinas' }),
+    h('option', { value: 'TAMU', text: 'Tamu' })
   ]);
   var tgl = h('input', { id: 'f-tgl', type: 'date', value: hari });
   var jam = h('input', { id: 'f-jam', type: 'time' });
@@ -178,6 +182,85 @@ function viewAjukan() {
   ]);
   var file = h('input', { id: 'f-file', type: 'file', accept: 'image/jpeg,image/png,application/pdf' });
   var btn = h('button', { class: 'btn pri full', text: 'Kirim pengajuan' });
+  var boxUmum = h('div', { id: 'box-umum' }, [
+    h('div', { class: 'row2' }, [
+      h('div', {}, [lblTgl, tgl]),
+      h('div', {}, [lblJam, jam])
+    ]),
+    boxS, boxM,
+    h('label', { for: 'f-alasan', text: 'Alasan' }), alasan,
+    boxJD
+  ]);
+
+  var dClient = h('select', { id: 'd-client' }, [h('option', { value: '', text: APP.info.client.length ? 'Pilih client' : 'Belum ada client (isi tab Client di Sheet)' })]
+    .concat(APP.info.client.map(function (c) { return h('option', { value: c, text: c }); })));
+  var dTempat = h('input', { id: 'd-tempat', type: 'text', maxlength: '200', placeholder: 'Masukkan tempat UAT' });
+  var dAgenda = h('input', { id: 'd-agenda', type: 'text', maxlength: '500', placeholder: 'Masukkan agenda UAT' });
+  var dPM = h('input', { id: 'd-pm', type: 'text', maxlength: '100', placeholder: 'Masukkan nama PM' });
+  var dMulai = h('input', { id: 'd-mulai', type: 'date', value: hari });
+  var dSelesai = h('input', { id: 'd-selesai', type: 'date', value: hari });
+  var lblDMulai = h('label', { for: 'd-mulai', text: 'Tanggal mulai dinas' });
+  var lblDSelesai = h('label', { for: 'd-selesai', text: 'Tanggal selesai dinas' });
+  var lblPeserta = h('label', { text: 'Peserta dinas' });
+  var pBox = h('div', { id: 'p-box' });
+  function tambahPeserta() {
+    pBox.appendChild(h('div', { class: 'jd' }, [
+      h('select', { 'aria-label': 'Peserta' }, [h('option', { value: '', text: 'Pilih user' })]
+        .concat(APP.info.karyawan.map(function (k) { return h('option', { value: k.email, text: k.nama }); }))),
+      h('button', { class: 'btn', type: 'button', text: 'Hapus', onclick: function (ev) {
+        if (pBox.children.length > 1) ev.target.parentNode.remove();
+        else ev.target.parentNode.querySelector('select').value = '';
+      } })
+    ]));
+  }
+  tambahPeserta();
+  var boxDinas = h('div', { id: 'box-dinas', style: 'display:none' }, [
+    h('label', { for: 'd-client', text: 'Client' }), dClient,
+    h('label', { for: 'd-tempat', text: 'Tempat UAT' }), dTempat,
+    h('label', { for: 'd-agenda', text: 'Agenda UAT' }), dAgenda,
+    h('label', { for: 'd-pm', text: 'PM' }), dPM,
+    h('div', { class: 'row2' }, [
+      h('div', {}, [lblDMulai, dMulai]),
+      h('div', {}, [lblDSelesai, dSelesai])
+    ]),
+    lblPeserta, pBox,
+    h('button', { class: 'btn', type: 'button', text: '+ Tambah peserta', onclick: function () { tambahPeserta(); } })
+  ]);
+  function isDinas() { return jenis.value === 'DINAS' || jenis.value === 'TAMU'; }
+  function btnText() { return isDinas() ? 'Simpan' : 'Kirim pengajuan'; }
+
+  function kirimDinas() {
+    var peserta = [];
+    Array.prototype.forEach.call(pBox.querySelectorAll('select'), function (x) { if (x.value && peserta.indexOf(x.value) < 0) peserta.push(x.value); });
+    var payload = {
+      jenis: jenis.value, client: dClient.value, tempat: dTempat.value.trim(), agenda: dAgenda.value.trim(), pm: dPM.value.trim(),
+      tglMulai: dMulai.value, tglSelesai: dSelesai.value, peserta: peserta
+    };
+    var f = file.files[0];
+    var maxB = APP.info.maksMB * 1024 * 1024;
+    if (!payload.client) return banner('err', 'Pilih client.');
+    if (!payload.tempat) return banner('err', 'Tempat UAT wajib diisi.');
+    if (!payload.agenda) return banner('err', 'Agenda UAT wajib diisi.');
+    if (!payload.pm) return banner('err', 'Nama PM wajib diisi.');
+    if (!payload.tglMulai || !payload.tglSelesai) return banner('err', 'Tanggal mulai dan selesai wajib diisi.');
+    if (payload.tglSelesai < payload.tglMulai) return banner('err', 'Tanggal selesai tidak boleh sebelum tanggal mulai.');
+    if (!peserta.length) return banner('err', 'Pilih minimal satu peserta.');
+    if (APP.info.lampiranWajib && !f) return banner('err', 'Lampiran wajib diunggah.');
+    if (f && f.size > maxB) return banner('err', 'Ukuran lampiran maksimal ' + APP.info.maksMB + ' MB.');
+    btn.disabled = true; btn.textContent = 'Menyimpan...';
+    var simpan = function (lamp) {
+      payload.lampiran = lamp;
+      call('apiDinasBuat', payload).then(function (r) {
+        APP.tab = 'dinas'; show();
+        banner('ok', 'Tersimpan. Nomor: ' + r.id + '.');
+      }).catch(function (e) { btn.disabled = false; btn.textContent = btnText(); banner('err', e.message); });
+    };
+    if (!f) return simpan(null);
+    var rd = new FileReader();
+    rd.onload = function () { var t = String(rd.result); simpan({ nama: f.name, mime: f.type, base64: t.slice(t.indexOf(',') + 1) }); };
+    rd.onerror = function () { btn.disabled = false; btn.textContent = btnText(); banner('err', 'Gagal membaca file.'); };
+    rd.readAsDataURL(f);
+  }
 
   function tambahJD() {
     jdBox.appendChild(h('div', { class: 'jd' }, [
@@ -190,6 +273,14 @@ function viewAjukan() {
   tambahJD();
 
   function ubahJenis() {
+    var d = isDinas();
+    var w = jenis.value === 'TAMU' ? 'tamu' : 'dinas';
+    boxUmum.style.display = d ? 'none' : 'block';
+    boxDinas.style.display = d ? 'block' : 'none';
+    lblDMulai.textContent = 'Tanggal mulai ' + w;
+    lblDSelesai.textContent = 'Tanggal selesai ' + w;
+    lblPeserta.textContent = 'Peserta ' + w;
+    btn.textContent = btnText();
     var l = jenis.value === 'LEMBUR';
     lblTgl.textContent = l ? 'Tanggal mulai lembur' : 'Tanggal masuk kantor';
     lblJam.textContent = l ? 'Jam mulai lembur' : 'Jam masuk kantor';
@@ -202,6 +293,7 @@ function viewAjukan() {
   ubahJenis();
 
   btn.addEventListener('click', function () {
+    if (isDinas()) return kirimDinas();
     var l = jenis.value === 'LEMBUR';
     var payload = {
       jenis: jenis.value, tgl: tgl.value, jam: jam.value,
@@ -229,7 +321,7 @@ function viewAjukan() {
         APP.tab = 'saya'; show();
         banner('ok', 'Pengajuan terkirim. Nomor: ' + r.id + '. Atasan sudah diberi tahu lewat email.');
       }).catch(function (e) {
-        btn.disabled = false; btn.textContent = 'Kirim pengajuan';
+        btn.disabled = false; btn.textContent = btnText();
         banner('err', e.message);
       });
     };
@@ -239,23 +331,60 @@ function viewAjukan() {
       var s = String(rd.result);
       kirim({ nama: f.name, mime: f.type, base64: s.slice(s.indexOf(',') + 1) });
     };
-    rd.onerror = function () { btn.disabled = false; btn.textContent = 'Kirim pengajuan'; banner('err', 'Gagal membaca file.'); };
+    rd.onerror = function () { btn.disabled = false; btn.textContent = btnText(); banner('err', 'Gagal membaca file.'); };
     rd.readAsDataURL(f);
   });
 
   m.appendChild(h('div', { class: 'card' }, [
     h('div', { class: 'muted', text: 'Pemohon: ' + APP.info.me.nama + ' (' + APP.info.me.email + ')' }),
     h('label', { for: 'f-jenis', text: 'Jenis pengajuan' }), jenis,
-    h('div', { class: 'row2' }, [
-      h('div', {}, [lblTgl, tgl]),
-      h('div', {}, [lblJam, jam])
-    ]),
-    boxS, boxM,
-    h('label', { for: 'f-alasan', text: 'Alasan' }), alasan,
-    boxJD,
+    boxUmum, boxDinas,
     h('label', { for: 'f-file', text: 'Lampiran' + (APP.info.lampiranWajib ? ' (wajib)' : '') + ' - JPG, PNG, atau PDF, maks ' + APP.info.maksMB + ' MB' }),
     file, btn
   ]));
+}
+
+/* ---------------- Dinas & Tamu (tanpa approval) ---------------- */
+function viewDinas() {
+  var m = main();
+  m.appendChild(h('div', { class: 'empty', text: 'Memuat...' }));
+  call('apiDinasList').then(function (rows) {
+    clear(m);
+    if (!rows.length) return m.appendChild(h('div', { class: 'empty', text: 'Belum ada data dinas atau tamu.' }));
+    rows.forEach(function (r) {
+      m.appendChild(h('div', { class: 'card item', onclick: function () { bukaDinas(r); } }, [
+        h('div', { class: 'top' }, [h('b', { text: r.ID + ' - ' + (DJENIS_LABEL[r.Jenis] || r.Jenis) }), h('span', { class: 'badge', text: 'Tersimpan' })]),
+        h('div', { class: 'sub', text: r.Client + ' | ' + r.TglMulai + (r.TglSelesai !== r.TglMulai ? ' s/d ' + r.TglSelesai : '') + ' | ' + r.Nama })
+      ]));
+    });
+  }).catch(function (e) { clear(m); banner('err', e.message); });
+}
+
+function bukaDinas(r) {
+  var m = main();
+  clear(m);
+  m.appendChild(h('button', { class: 'btn', text: 'Kembali', onclick: function () { show(); } }));
+  var kv = h('div', { class: 'kv' });
+  [['Nomor', r.ID], ['Jenis', DJENIS_LABEL[r.Jenis] || r.Jenis], ['Dicatat oleh', r.Nama], ['Client', r.Client],
+   ['Tempat UAT', r.TempatUAT], ['Agenda UAT', r.AgendaUAT], ['PM', r.PM],
+   ['Tanggal mulai', r.TglMulai], ['Tanggal selesai', r.TglSelesai], ['Peserta', r.Peserta]].forEach(function (x) {
+    kv.appendChild(h('span', { text: x[0] })); kv.appendChild(h('span', { text: x[1] }));
+  });
+  var card = h('div', { class: 'card' }, [kv]);
+  if (r.adaLampiran) {
+    var lb = h('button', { class: 'btn', text: 'Lihat lampiran' });
+    lb.addEventListener('click', function () {
+      lb.disabled = true; lb.textContent = 'Memuat...';
+      call('apiDinasLampiran', r.ID).then(function (f) {
+        var bin = atob(f.base64), arr = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        window.open(URL.createObjectURL(new Blob([arr], { type: f.mime })), '_blank');
+        lb.disabled = false; lb.textContent = 'Lihat lampiran';
+      }).catch(function (e) { lb.disabled = false; lb.textContent = 'Lihat lampiran'; banner('err', e.message); });
+    });
+    card.appendChild(h('p', {}, [lb]));
+  }
+  m.appendChild(card);
 }
 
 /* ---------------- Daftar ---------------- */
