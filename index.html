@@ -18,7 +18,7 @@
   nav { display:flex; gap:4px; padding:8px 12px 0; background:var(--card); border-bottom:1px solid var(--line); overflow-x:auto; }
   nav button { border:0; background:none; padding:10px 12px; font-size:14px; color:var(--mut); border-bottom:2px solid transparent; cursor:pointer; white-space:nowrap; }
   nav button.on { color:var(--pri); border-bottom-color:var(--pri); font-weight:600; }
-  main { max-width:760px; margin:0 auto; padding:14px; }
+  main { max-width:1100px; margin:0 auto; padding:14px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:12px; }
   label { display:block; font-size:12px; color:var(--mut); margin:10px 0 4px; }
   input, select, textarea { width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; background:#fff; }
@@ -629,9 +629,12 @@ function viewLaporan() {
         out.appendChild(h('h3', { text: 'Paling sering' }));
         out.appendChild(h('div', { class: 'muted', text: r.top.map(function (t) { return t.nama + ' (' + t.jumlah + ')'; }).join(', ') }));
       }
-      var cols = ['No', 'ID', 'Jenis', 'Tanggal', 'Waktu', 'Realisasi', 'Nama', 'Status', 'Keterangan'];
+      var adaReal = r.rows.some(function (p) { return p.Realisasi; });
+      var cols = ['No', 'ID', 'Jenis', 'Tanggal', 'Waktu'].concat(adaReal ? ['Realisasi'] : [], ['Nama', 'Status', 'Keterangan']);
       var data = r.rows.map(function (p, i) {
-        return [String(i + 1), p.ID, LAP_JENIS[p.Jenis] || p.Jenis, p.Tanggal, p.Waktu, p.Realisasi || '-', p.Nama, STATUS_LABEL[p.Status] || p.Status, p.Keterangan];
+        var b = [String(i + 1), p.ID, LAP_JENIS[p.Jenis] || p.Jenis, p.Tanggal, p.Waktu];
+        if (adaReal) b.push(p.Realisasi || '-');
+        return b.concat([p.Nama, STATUS_LABEL[p.Status] || p.Status, p.Keterangan]);
       });
       var tb = h('table');
       tb.appendChild(h('tr', {}, cols.map(function (x) { return h('th', { text: x }); })));
@@ -641,7 +644,7 @@ function viewLaporan() {
       var xl = h('button', { class: 'btn full no-print', text: 'Unduh Excel' });
       xl.addEventListener('click', function () {
         var rows2 = [['Laporan Pengajuan Karyawan'], ['Periode: ' + periode], ['Cakupan: ' + r.cakupan], ['Dicetak oleh ' + r.dibuatOleh + ' pada ' + r.dibuatPada], [], cols].concat(data);
-        var bytes = buatXlsx('Laporan', rows2, [0, 5], [5, 16, 18, 12, 18, 24, 22, 24, 60]);
+        var bytes = buatXlsx('Laporan', rows2, [0, 5], adaReal ? [5, 16, 18, 12, 18, 24, 22, 24, 60] : [5, 16, 18, 12, 18, 22, 24, 60]);
         unduhBerkas(bytes, 'laporan-' + d1.value + (d1.value === d2.value ? '' : '_sd_' + d2.value) + '.xlsx',
           'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       });
